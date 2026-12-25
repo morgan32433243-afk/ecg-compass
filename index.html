@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ECG Compass</title>
+<meta name="claude:search" content="ECG Compass：12 導程心電圖系統性判讀練習工具。依 10 個步驟輸入心率、間期、電軸並對照示意圖選擇波形，自動整理判讀報告、紅旗與未完成步驟。Systematic 12-lead ECG interpretation trainer, checklist and QTc calculator.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
 <style>
@@ -210,6 +211,8 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const parse=o=>{const r=o[0]==='!';const [l,a]=(r?o.slice(1):o).split('|');return{r,l,a:a||''}};
 const OK=/正常|無 ST|無舊|無變化|已逐項|技術品質良好/;
 const sel=[1,2,3].map(n=>n);
+// 量測值只接受大於 0 的有限數，其餘視為未填
+const posNum=x=>{const y=parseFloat(x);return y>0&&Number.isFinite(y)?y:0};
 const inp=(id,lab,ph,type='number')=>`<label for="${id}">${lab}<input id="${id}" type="${type}" inputmode="decimal" placeholder="${ph}"></label>`;
 const pm=(id,lab)=>`<label for="${id}">${lab}<select id="${id}"><option value="">—</option><option value="+">正向</option><option value="-">負向</option><option value="0">等電位</option></select></label>`;
 const X={
@@ -412,7 +415,7 @@ document.getElementById('tb2').innerHTML=tbl(['類型','PR','掉拍','P:QRS','�
 let candSig='',exSig='',cellSig='';
 function rhythmUI(c){
  const v=S.v,q=S.q,a={},au={};QS.forEach(x=>{if(q[x.id])a[x.id]=q[x.id]});
- const qrs=parseFloat(v.qrs);if(!a.w&&qrs){a.w=qrs>=120?'w':'n';au.w=1}
+ const qrs=posNum(v.qrs);if(!a.w&&qrs){a.w=qrs>=120?'w':'n';au.w=1}
  if(!a.rate&&c.hr){a.rate=c.hr<60?'lt60':c.hr>100?'gt100':'60-100';au.rate=1}
  let lock='';if(a.p==='fib'||a.p==='no'){a.rel='na';lock='沒有 P 可評估，略過此題'}else if(a.p==='f'){a.rel='more';lock='flutter wave 視為 P 比 QRS 多'}
  document.getElementById('qs1').innerHTML=qHTML(Q1,a,au,lock);
@@ -487,7 +490,7 @@ const SP=[['delta','Pre-excitation（WPW）','短 PR（< 120 ms）+ QRS 起始�
 const opt=(k,val,label,fg,on)=>`<button type="button" class="opt${on?' on':''}" data-qm="${k}:${val}">${fg||''}<span>${label}</span></button>`;
 const res=(f,extra='')=>`<div class="qres${f.r?' red':''}"><div class="qrt">${fig(f.f)}<div><b>${esc(f.t)}</b><p>${esc(f.k)}</p></div></div><p class="vh">臨床意義</p><p>${esc(f.m)}</p>${f.r?`<p class="act">處置：${esc(f.r)}</p>`:''}${extra}</div>`;
 function qrsUI(c){
- const v=S.v,A=S.qa,n=x=>parseFloat(v[x])||0,$=id=>document.getElementById(id),F2=c.F,find=[],dn={};
+ const v=S.v,A=S.qa,n=x=>posNum(v[x]),$=id=>document.getElementById(id),F2=c.F,find=[],dn={};
  // ① 寬度
  const q=n('qrs'),wd=!q?'':q>=120?'w':q>=110?'inc':'n';dn[1]=!!q;
  $('q1').innerHTML=!q?`<p class="hint">先在第 5 步填 QRS 寬度。 <button type="button" class="btn ghost" data-go="int">前往間期</button></p>`:`<div class="auto">QRS ${q} ms：${wd==='w'?'<span class="bad">寬 QRS → 進行 ② 判斷是哪一種傳導阻滯</span>':wd==='inc'?'110–119 ms → ② 看 V1 是否 rSr′（incomplete RBBB）':'寬度正常 → ② 不需判斷'}</div>`;
@@ -513,7 +516,7 @@ function qrsUI(c){
    let ex='';if(bbb==='RBBB'){ex=`<p class="act">RBBB + ${f.t} = <b>bifascicular block</b>${c.avb?'；再加上 1° AV block（俗稱 trifascicular block）→ 有暈厥要評估節律器':''}</p>`;find.push({t:'Bifascicular block'+(c.avb?' with 1° AV block':''),r:c.avb?'雙分支阻滯合併 1° AV block，有暈厥評估節律器':''})}
    $('q3').innerHTML+=res(f,ex)}
   dn[3]=!!A.fas}
- else{$('q3').innerHTML=`<p class="hint">${ext?'極度軸偏移：先想導程接反、VT、高血鉀，不判讀分支阻滯。':'電軸正常，沒有分支阻滯。'}</p>`;dn[3]=true}
+ else{$('q3').innerHTML=`<p class="hint">${ext?'極度軸偏移：先想導程接反、VT、高血鉀，不判讀分支阻滯。':/不確定/.test(ax)?'不確定電軸：I 與 aVF 皆為等電位，無法據此判讀分支阻滯。':'電軸正常，沒有分支阻滯。'}</p>`;dn[3]=true}
  // ④ 電壓
  const sv1=n('sv1'),r56=Math.max(n('rv5'),n('rv6')),ravl=n('ravl'),sv3=n('sv3'),rv1=n('rv1'),lim=F2?20:28,o=[];let lvh=false;
  if(sv1&&r56){const s=sv1+r56;o.push(`Sokolow-Lyon：S V1 ${sv1} + R V5/V6 ${r56} = <b>${s} mm</b> ${s>=35?'<span class="bad">≥ 35 → LVH</span>':'（< 35）'}`);if(s>=35)lvh=true}
@@ -610,8 +613,10 @@ function stUI(c,QR){
   const ok=ez.length&&A.es&&A.er&&ec.length;dn[2]=!!ok;
   if(ok){const terr=ez.filter(z=>['inf','ant','lat'].includes(z)),diff=ez.includes('diff')||terr.length>=3;let f;
    if(ez.includes('avr')&&A.d==='y'&&(A.dz||[]).includes('diff'))f={t:'aVR ST elevation with diffuse ST depression',k:'廣泛心內膜下缺血型態。',r:'想到左主幹 / 三條血管病變或嚴重缺血；緊急會診心臟科'};
-   else if(diff&&A.er==='n'&&(A.es==='conc'||ec.includes('prd')))f={t:'Diffuse ST elevation — pericarditis pattern',k:'廣泛凹面抬高、無 reciprocal'+(ec.includes('prd')?'、PR 下降':'')+'。',r:'先排除 STEMI 再下診斷；心臟超音波看積液'};
+   else if(diff&&A.er==='n'&&A.es==='conv'&&ec.includes('prd'))f={t:'Diffuse convex ST elevation with PR depression — STEMI 需排除',k:'PR 下降支持 pericarditis，但凸起 / 平直的形狀不典型。',r:'先以 STEMI 評估：連續 ECG、troponin、比對舊 ECG；心臟超音波看室壁運動與積液'};
+   else if(diff&&A.er==='n'&&A.es==='conc')f={t:'Diffuse ST elevation — pericarditis pattern',k:'廣泛凹面抬高、無 reciprocal'+(ec.includes('prd')?'、PR 下降':'')+'。',r:'先排除 STEMI 再下診斷；心臟超音波看積液'};
    else if(ec.includes('qw')&&A.er==='n')f={t:'ST elevation with Q waves — consider LV aneurysm',k:'陳舊梗塞後的持續抬高，需和舊 ECG 比較；無法比較時仍以 STEMI 評估。',r:'比對舊 ECG；有胸痛則以 STEMI 處理'};
+   else if(!terr.length&&(A.er==='y'||A.es==='conv'))f={t:`ST elevation in ${ez.map(zname).join(', ')} leads${A.er==='y'?' with reciprocal changes':''} — STEMI 需排除`,k:ez.includes('diff')?'廣泛抬高但有凸起形狀或 reciprocal 變化，不像單純 pericarditis。':'單獨 aVR 抬高無法定位到單一區域；找有沒有廣泛 ST 下降（左主幹 / 三條血管病變）。',r:'立即比對舊 ECG、連續 ECG、troponin；有症狀或持續抬高則緊急會診心臟科'};
    else if(A.er==='y'||A.es==='conv')f={t:`ST elevation in ${terr.map(zname).join(', ')||ez.map(zname).join(', ')} leads${A.er==='y'?' with reciprocal changes':''} — STEMI`,k:terr.map(z=>`${ZN[z][0]}（${ZN[z][1]}）→ ${ZN[z][2]}`).join('；'),r:'啟動 STEMI 流程（再灌流）'+(terr.includes('inf')?'；做右胸導程 V4R、V7–V9，RV 梗塞避免 nitrate':'')};
    else if(ec.includes('notch'))f={t:'Concave ST elevation with J-point notching — possible early repolarization',k:'無 reciprocal、凹面、J 點切跡支持 BER；但不能單憑 ECG 排除 STEMI。',r:'有胸痛 → 比對舊 ECG、連續 ECG、troponin'};
    else f={t:`ST elevation in ${ez.map(zname).join(', ')} leads — STEMI 需排除`,k:'沒有明確支持 mimic 的線索。',r:'連續 ECG（15–30 分鐘）、troponin、比對舊 ECG；症狀持續則以 STEMI 處理'};
@@ -623,8 +628,8 @@ function stUI(c,QR){
  if(A.d==='y'){h3+=`<p class="qq">在哪些導程？</p>${zchips('sa','dz',dz,['v13','lat','inf','diff'])}<p class="qq">形狀？</p><div class="opts">${[['hz','水平'],['dn','下斜'],['up','上斜'],['sc','勺狀（scooped）'],['dw','上斜下降 + 高大對稱 T（V1–V6）']].map(x=>o2('sa','ds',x[0],x[1],fg(SF[x[0]]),A.ds===x[0])).join('')}</div><p class="hint">只是 ST 抬高的對側鏡像（reciprocal）時，在 ② 回答即可，這裡選對應導程與形狀。</p>`;
   if(dz.length&&A.ds){const loc=dz.map(zname).join(', ');let f;
    if(A.ds==='dw')f={t:'de Winter pattern',k:'V1–V6 J 點上斜下降 + 高大對稱 T，常伴 aVR 輕微抬高。',r:'LAD 近端阻塞，STEMI equivalent，啟動心導管'};
-   else if(dz.includes('v13')&&!(A.e==='y'&&(A.ez||[]).includes('ant'))&&A.ds!=='sc')f={t:'ST depression in V1–V3 — posterior MI until proven otherwise',k:'後壁梗塞在前胸導程呈鏡像：ST 下降 + 高 R + 直立 T。',r:'做 V7–V9（ST 抬高 ≥ 0.5 mm 即符合），視同 STEMI'};
-   else if(A.e==='y'&&A.er==='y'&&dz.every(z=>(A.ez||[]).some(e=>(({inf:['lat'],lat:['inf'],ant:['inf']})[e]||[]).includes(z))))f={t:`Reciprocal ST depression in ${loc} leads`,k:'為 ② 中 ST 抬高的對側鏡像，支持急性梗塞，不另算一個缺血區。'};
+   else if(dz.includes('v13')&&!(A.e==='y'&&!wide&&ez.includes('ant'))&&A.ds!=='sc')f={t:'ST depression in V1–V3 — posterior MI until proven otherwise',k:'後壁梗塞在前胸導程呈鏡像：ST 下降 + 高 R + 直立 T。',r:'做 V7–V9（ST 抬高 ≥ 0.5 mm 即符合），視同 STEMI'};
+   else if(!wide&&A.e==='y'&&A.er==='y'&&dz.every(z=>!ez.includes(z)&&ez.some(e=>(({inf:['lat'],lat:['inf'],ant:['inf']})[e]||[]).includes(z))))f={t:`Reciprocal ST depression in ${loc} leads`,k:'為 ② 中 ST 抬高的對側鏡像，支持急性梗塞，不另算一個缺血區。'};
    else if(A.ds==='sc')f={t:'Scooped ST depression — digoxin effect',k:'代表有用藥，不等於中毒。',r:''};
    else if(lvh&&dz.includes('lat')&&dz.length===1)f={t:'Secondary ST-T change (LVH strain)',k:'和 LVH 一起出現的側壁 ST 下降，屬繼發性；新出現或有症狀仍要評估缺血。'};
    else if(A.ds==='up')f={t:`Upsloping ST depression in ${loc} leads`,k:'多為非特異性或心跳快造成；J 點後 80 ms 仍下降 ≥ 1 mm 時較有意義。'};
@@ -723,7 +728,7 @@ document.getElementById('steps').addEventListener('click',ev=>{
 
 const lab=k=>{const[s,g,o]=k.split(':');return parse(STEPS.find(x=>x.id===s).g[g][1][o])};
 function calc(){
- const v=S.v,n=x=>parseFloat(v[x])||0,F=v.sex==='F',out={flags:[]};
+ const v=S.v,n=x=>posNum(v[x]),F=v.sex==='F',out={flags:[]};
  let hr=n('hr')||(n('rr')?Math.round(60000/n('rr')):0);out.hr=hr;
  if(hr){out.rate=hr<50?['顯著心搏過緩',1]:hr<60?['心搏過緩',0]:hr>150?['心搏過速 > 150：想到 SVT、2:1 flutter、VT',1]:hr>100?['心搏過速',0]:['正常範圍',0];
   if(out.rate[1])out.flags.push(['心率 '+hr+' bpm',out.rate[0]])}
@@ -740,26 +745,26 @@ function calc(){
  if(pr){if(pr>200){it.push(['PR '+pr+' ms：1° AV block',0]);out.avb=1}else if(pr<120){it.push(['PR '+pr+' ms：短 PR → 找 delta wave（WPW）',1]);out.flags.push(['短 PR','排除 pre-excitation'])}else it.push(['PR '+pr+' ms：正常',0])}
  if(q){if(q>=120){it.push(['QRS '+q+' ms：寬 QRS → BBB、心室起源、paced、高血鉀、藥物',1])}else if(q>=110)it.push(['QRS '+q+' ms：incomplete BBB / IVCD',0]);else it.push(['QRS '+q+' ms：正常',0])}
  if(qt&&hr){const rr=60/hr,b=Math.round(qt/Math.sqrt(rr)),f=Math.round(qt/Math.cbrt(rr));out.qtc=b;out.qtf=f;const lim=F?460:450;
-  let m;if(b>=500){m=['QTc ≥ 500：Torsades 高風險',1];out.flags.push(['QTc '+b+' ms','停用延長 QT 藥物，補 K / Mg'])}else if(b>lim)m=['QTc 延長',1];else if(b<=340){m=['QTc ≤ 340：考慮 short QT',1]}else m=['QTc 正常',0];
+  let m;if(b>=500){m=['QTc ≥ 500：Torsades 高風險',1];out.flags.push(['QTc '+b+' ms','停用延長 QT 藥物，補 K / Mg'])}else if(b>=lim)m=['QTc 延長',1];else if(b<=340){m=['QTc ≤ 340：考慮 short QT',1]}else m=['QTc 正常',0];
   it.push([`QTc ${b} ms（Bazett）/ ${f} ms（Fridericia）：${m[0]}${hr>100||hr<60?'；心率偏離 60–100 時 Fridericia 較準':''}`,m[1]])}
  out.it=it;out.F=F;return out}
 
 function update(){
  const c=calc(),v=S.v,$=id=>document.getElementById(id);
- $('o-rate').innerHTML=c.hr?`${c.hr} bpm：<span class="${c.rate[1]?'bad':''}">${c.rate[0]}</span>${v.rr&&!v.hr?'（由 RR 換算）':''}`:'';
- let rh='';if(c.hr){const w=(parseFloat(v.qrs)||0)>=120;
+ $('o-rate').innerHTML=c.hr?`${c.hr} bpm：<span class="${c.rate[1]?'bad':''}">${c.rate[0]}</span>${posNum(v.rr)&&!posNum(v.hr)?'（由 RR 換算）':''}`:'';
+ let rh='';if(c.hr){const w=posNum(v.qrs)>=120;
   if(c.hr>100)rh=w?'<span class="bad">寬 QRS 心搏過速：先當 VT 處理，直到證明不是。</span>不穩定 → 同步電擊；規則 → VT / SVT with aberrancy / pre-excited；不規則 → AF + BBB、AF + WPW、polymorphic VT。':'窄 QRS 心搏過速：規則 → sinus tach、AVNRT / AVRT、flutter 2:1（150 bpm）；不規則 → AF、MAT、flutter 不等比傳導。';
   else if(c.hr<60)rh='心搏過緩：P 與 QRS 關係？PR 漸長後掉拍 → Mobitz I；PR 固定突然掉拍 → Mobitz II；P、QRS 各自規則無關聯 → 3° AV block。另查藥物（BB、CCB、digoxin）、高血鉀、甲狀腺低下。'}
  $('o-rhy').innerHTML=rh;rhythmUI(c);const QR=qrsUI(c),STR=stUI(c,QR),TR=tUI(c),PR=pUI();
  const axn={L:'考慮 LAFB、下壁梗塞、LVH、WPW、paced',R:'考慮 LPFB、RVH、側壁梗塞、PE、導程接反、年輕瘦長者',E:'考慮 VT、導程接反、高血鉀'};
  $('o-axis').innerHTML=c.ax?`${c.ax}${/LAD|極度左/.test(c.ax)?'：'+axn.L:/RAD/.test(c.ax)?'：'+axn.R:/極度軸/.test(c.ax)?'：<span class="bad">'+axn.E+'</span>':''}`:'';
- $('o-int').innerHTML=c.it.map(x=>`<div class="${x[1]?'bad':''}">${x[0]}</div>`).join('')+(c.hr?'':(v.qt?'<div>輸入心率才能計算 QTc</div>':''));
+ $('o-int').innerHTML=c.it.map(x=>`<div class="${x[1]?'bad':''}">${x[0]}</div>`).join('')+(c.hr?'':(posNum(v.qt)?'<div>輸入心率才能計算 QTc</div>':''));
  const thr=c.F?'≥ 1.5 mm':v.age==='y'?'≥ 2.5 mm':'≥ 2 mm';
  $('o-st').innerHTML=`STEMI 閾值：V2-V3 <b>${thr}</b>（${c.F?'女性':'男性'}），其他導程 <b>≥ 1 mm</b>；V7-V9 及 V4R ≥ 0.5 mm。LBBB / paced：Sgarbossa（同向 STE ≥ 1 mm、V1-V3 同向 ST 下降 ≥ 1 mm、反向 STE ≥ 25% S 波深度）。`;
  // chips state
  document.querySelectorAll('button[data-k]').forEach(b=>b.classList.toggle('on',(S.sel[b.dataset.k.split(':')[0]]||[]).includes(b.dataset.k)));
  const has=id=>(S.sel[id]||[]).length>0;
- const done={ctx:has('ctx'),rate:!!c.hr,rhy:S.rh.some(id=>!RID[id].ec)&&!!S.ex,axis:!!c.ax&&!/需看/.test(c.ax),int:!!(v.pr&&v.qrs&&v.qt),p:PR.done,qm:QR.done,st:STR.done,t:TR.done,miss:has('miss')};
+ const done={ctx:has('ctx'),rate:!!c.hr,rhy:S.rh.some(id=>!RID[id].ec)&&!!S.ex,axis:!!c.ax&&!/需看/.test(c.ax),int:!!((posNum(v.pr)||PR.na)&&posNum(v.qrs)&&posNum(v.qt)),p:PR.done,qm:QR.done,st:STR.done,t:TR.done,miss:has('miss')};
  const red={};STEPS.forEach(s=>red[s.id]=(S.sel[s.id]||[]).some(k=>lab(k).r));red.rhy=S.rh.some(id=>RID[id].r);red.qm=QR.find.some(f=>f.r);red.st=STR.find.some(f=>f.r);red.t=TR.find.some(f=>f.r);red.p=PR.find.some(f=>f.r);
  $('rail').innerHTML=STEPS.map((s,i)=>`<a href="#${s.id}" class="${red[s.id]?'flag':done[s.id]?'done':''}"><i>${done[s.id]||red[s.id]?'✓':i+1}</i>${s.t}</a>`).join('');
  const miss=STEPS.filter(s=>!done[s.id]&&!(red[s.id]&&s.id!=='rhy'&&s.id!=='qm'&&s.id!=='st'&&s.id!=='t'&&s.id!=='p')).map(s=>s.id==='rhy'&&S.rh.length&&!S.ex?'節律（期外收縮題未答）':s.t);
@@ -770,7 +775,7 @@ function update(){
  // report
  const L=id=>(S.sel[id]||[]).map(k=>lab(k).l);
  const d=new Date(),ds=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
- const iv=[v.pr&&`PR ${v.pr}`,v.qrs&&`QRS ${v.qrs}`,v.qt&&`QT/QTc ${v.qt}/${c.qtc||'—'}`].filter(Boolean).join(', ');
+ const iv=[posNum(v.pr)&&`PR ${posNum(v.pr)}`,posNum(v.qrs)&&`QRS ${posNum(v.qrs)}`,posNum(v.qt)&&`QT/QTc ${posNum(v.qt)}/${c.qtc||'—'}`].filter(Boolean).join(', ');
  const rhyL=S.rh.filter(id=>!RID[id].ec).map(id=>RID[id].n),exL=S.rh.filter(id=>RID[id].ec).map(id=>RID[id].n);if(c.avb&&!rhyL.some(x=>/1°/.test(x)))rhyL.push('1° AV block');
  const lines=[`ECG 判讀 ${ds}`,
   `Rhythm: ${rhyL.join(', ')||'—'}${exL.length?' with '+exL.join(', '):''}`,
@@ -783,7 +788,7 @@ function update(){
   `T/U: ${TR.find.map(f=>f.t).join('; ')||(TR.done?'Normal T waves':'—')}`,
   `Comparison/quality: ${L('ctx').join(', ')||'—'}`];
  const mi=L('miss').filter(x=>!/已逐項/.test(x));if(mi.length)lines.push(`Other: ${mi.join(', ')}`);
- const abn=fl.length||S.rh.some(id=>id!=='sinus')||QR.find.length>0||STR.find.length>0||TR.find.length>0||PR.find.length>0||c.it.some(x=>x[1])||/偏移|極度/.test(c.ax||'');
+ const abn=fl.length||c.avb||mi.length>0||(c.hr&&(c.hr<60||c.hr>100))||S.rh.some(id=>id!=='sinus')||QR.find.length>0||STR.find.length>0||TR.find.length>0||PR.find.length>0||c.it.some(x=>x[1])||/偏移|極度|不確定/.test(c.ax||'');
  lines.push('',`Impression: ${miss.length?'（判讀未完成）':abn?'Abnormal ECG':'Normal ECG'}`);
  if(fl.length)lines.push('Red flags: '+fl.map(f=>f[0]).join('; '));
  $('rep').textContent=lines.join('\n');save()}
